@@ -909,12 +909,28 @@ int ioctl(int fd, unsigned long request, ...) {
 
 // Optional standalone property stub (only active when /dev/__properties__/properties_serial is absent)
 static const char kFakeReadyProp[] = "servicemanager.ready";
+static const char kFakeRestoreconProp[] = "selinux.restorecon_recursive";
+static char g_fake_restorecon_val[256] = "";
+static uint32_t g_fake_restorecon_serial = 1;
 static const char kFakeReadyVal[] = "true";
 static int has_real_props(void) {
     long r = sys4(__NR_faccessat, AT_FDCWD, (long)"/dev/__properties__/properties_serial", 0, 0);
     return r == 0;
 }
+int __system_property_set(const char *key, const char *value) {
+    if (key && my_strcmp(key, kFakeRestoreconProp) == 0) {
+        size_t n = value ? my_strlen(value) : 0;
+        if (n >= sizeof(g_fake_restorecon_val)) n = sizeof(g_fake_restorecon_val) - 1;
+        if (n > 0) my_memcpy(g_fake_restorecon_val, value, n);
+        g_fake_restorecon_val[n] = 0;
+        g_fake_restorecon_serial++;
+        return 0;
+    }
+    int (*real_fn)(const char *, const char *) = dlsym(RTLD_NEXT, "__system_property_set");
+    return real_fn ? real_fn(key, value) : 0;
+}
 const void *__system_property_find(const char *name) {
+    if (name && my_strcmp(name, kFakeRestoreconProp) == 0) return (const void *)kFakeRestoreconProp;
     if (!has_real_props() && name &&
         (my_strcmp(name, "servicemanager.ready") == 0 ||
          my_strcmp(name, "hwservicemanager.ready") == 0 ||
@@ -940,6 +956,10 @@ void __system_property_read_callback(const void *pi, void (*cb)(void *, const ch
         cb(cookie, kFakeReadyProp, kFakeReadyVal, 1);
         return;
     }
+    if (pi == (const void *)kFakeRestoreconProp) {
+        cb(cookie, kFakeRestoreconProp, g_fake_restorecon_val, g_fake_restorecon_serial);
+        return;
+    }
     void (*real_fn)(const void *, void (*)(void *, const char *, const char *, uint32_t), void *) =
         dlsym(RTLD_NEXT, "__system_property_read_callback");
     if (real_fn) real_fn(pi, cb, cookie);
@@ -947,6 +967,10 @@ void __system_property_read_callback(const void *pi, void (*cb)(void *, const ch
 int __system_property_wait(const void *pi, uint32_t old_serial, uint32_t *new_serial, const void *rel_timeout) {
     if (pi == (const void *)kFakeReadyProp) {
         if (new_serial) *new_serial = 1;
+        return 1;
+    }
+    if (pi == (const void *)kFakeRestoreconProp) {
+        if (new_serial) *new_serial = g_fake_restorecon_serial;
         return 1;
     }
     int (*real_fn)(const void *, uint32_t, uint32_t *, const void *) = dlsym(RTLD_NEXT, "__system_property_wait");

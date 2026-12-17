@@ -12,8 +12,6 @@ LIBC {
     poll;
     android_set_abort_message;
     abort;
-    selinux_android_restorecon;
-    selinux_android_restorecon_pkgdir;
     stat;
     fstat;
     access;
@@ -33,6 +31,7 @@ LIBC {
     setrlimit;
     lsetxattr;
     setxattr;
+    __system_property_set;
     __system_property_find;
     __system_property_get;
   local:
@@ -43,4 +42,10 @@ LIBC_O {
   global:
     __system_property_read_callback;
     __system_property_wait;
+};
+
+LIBSELINUX_R {
+  global:
+    selinux_android_restorecon;
+    selinux_android_restorecon_pkgdir;
 };
