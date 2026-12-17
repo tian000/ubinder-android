@@ -369,10 +369,14 @@ struct BinderDomain {
                 return;
             }
         }
-        if (proc->started_threads + proc->requested_threads < proc->max_threads && !proc->threads.empty()) {
+        if (proc->max_threads > 0 && proc->started_threads + proc->requested_threads < proc->max_threads && proc->requested_threads == 0) {
             for (auto &kv : proc->threads) {
                 auto &t = kv.second;
                 if (t->waiting && t->is_looper) {
+                    auto sw = std::make_shared<PendingWork>();
+                    sw->br_cmd = BR_SPAWN_LOOPER;
+                    t->todo.push_back(sw);
+                    proc->requested_threads++;
                     t->cv.notify_one();
                     return;
                 }
@@ -1026,7 +1030,7 @@ static void handle_write_read(
             if (proc->max_threads > 0 && proc->started_threads + proc->requested_threads < proc->max_threads) {
                 bool any_other_waiting = false;
                 for (auto &tkv : proc->threads) {
-                    if (tkv.second.get() != thr.get() && tkv.second->waiting && tkv.second->is_looper) {
+                    if (tkv.second.get() != thr.get() && tkv.second->waiting && tkv.second->is_looper && tkv.second->awaiting_reply_from.empty()) {
                         any_other_waiting = true;
                         break;
                     }
