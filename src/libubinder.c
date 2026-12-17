@@ -211,14 +211,7 @@ static int recv_exact_fds(int sock, void *buf, size_t len, int *out_fds, size_t 
 // ---------------- Spinlock & State Tables ----------------
 
 static volatile int g_lock = 0;
-static inline void lock_acquire(void) {
-    while (__sync_lock_test_and_set(&g_lock, 1)) {
-        __asm__ volatile("yield" ::: "memory");
-    }
-}
-static inline void lock_release(void) {
-    __sync_lock_release(&g_lock);
-}
+/* lock_acquire/lock_release defined below g_owner_pid */
 
 #define MAX_BINDER_FDS 16
 #define MAX_THREAD_SOCKS 2048
@@ -276,6 +269,29 @@ static void check_fork_locked(void) {
         my_memset(g_tsocks, 0, sizeof(g_tsocks));
     }
     g_owner_pid = pid;
+}
+
+static inline void lock_acquire(void) {
+    long pid = sys0(__NR_getpid);
+    if (g_owner_pid != 0 && g_owner_pid != pid) {
+        g_lock = 0;
+        my_memset(g_fds, 0, sizeof(g_fds));
+        my_memset(g_tsocks, 0, sizeof(g_tsocks));
+        g_owner_pid = pid;
+    }
+    while (__sync_lock_test_and_set(&g_lock, 1)) {
+        long cur_pid = sys0(__NR_getpid);
+        if (g_owner_pid != 0 && g_owner_pid != cur_pid) {
+            g_lock = 0;
+            my_memset(g_fds, 0, sizeof(g_fds));
+            my_memset(g_tsocks, 0, sizeof(g_tsocks));
+            g_owner_pid = cur_pid;
+        }
+        __asm__ volatile("yield" ::: "memory");
+    }
+}
+static inline void lock_release(void) {
+    __sync_lock_release(&g_lock);
 }
 static struct BinderFdState *find_binder_fd_locked(int fd) {
     check_fork_locked();
