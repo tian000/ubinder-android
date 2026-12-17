@@ -983,10 +983,12 @@ static void handle_write_read(
                 caller->cv.notify_one();
                 break;
             }
-            default:
-                DLOG("[%s] unknown BC cmd 0x%x", dom.name.c_str(), cmd);
-                wpos = write_size;
+            default: {
+                size_t skip = _IOC_SIZE(cmd);
+                fprintf(stderr, "[binderd] [%s] skipping unhandled BC cmd 0x%x (size=%zu)\n", dom.name.c_str(), cmd, skip);
+                wpos = (wpos + skip <= write_size) ? (wpos + skip) : write_size;
                 break;
+            }
         }
     }
     resp.write_consumed = wpos;

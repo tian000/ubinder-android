@@ -717,7 +717,9 @@ static int do_write_read(struct BinderFdState *st, struct binder_write_read *bwr
         } else if (cmd == BC_ENTER_LOOPER || cmd == BC_REGISTER_LOOPER || cmd == BC_EXIT_LOOPER) {
             // no payload
         } else {
-            break;
+            size_t skip = (size_t)((cmd >> 16) & 0x3fff);
+            if (wpos + skip <= write_rem) wpos += skip;
+            else break;
         }
     }
 #undef ADD_BLOB
