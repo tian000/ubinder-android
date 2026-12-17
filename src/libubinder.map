@@ -25,8 +25,6 @@ LIBC {
     capget;
     syscall;
     symlink;
-    mkdir;
-    mkdirat;
     timerfd_create;
     setpriority;
     sched_setscheduler;

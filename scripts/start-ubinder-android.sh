@@ -116,7 +116,7 @@ cp -f /system/lib64/libubinder.so /apex/com.android.runtime/lib64/bionic/libubin
 
 # Ensure /bin/sh & /bin/rm exist for redroid.common.rc (already present on Ubuntu)
 echo "--- :rocket: Booting ubinder-android (Android 14 ARM64, unprivileged, no KVM, no host binder)"
-/system/bin/ubinder-entrypoint > "$WORK_DIR/entrypoint.log" 2>&1 &
+(cd / && exec /system/bin/ubinder-entrypoint) > "$WORK_DIR/entrypoint.log" 2>&1 &
 UBINDER_PID=$!
 
 START_TS=$(date +%s)

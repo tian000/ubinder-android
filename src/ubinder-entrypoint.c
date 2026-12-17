@@ -8,6 +8,7 @@
 #include <unistd.h>
 
 int main(int argc, char **argv) {
+    if (chdir("/") != 0) {}
     (void)argc; (void)argv;
     prctl(PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0);
     mkdir("/dev/shm", 0777);
