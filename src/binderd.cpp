@@ -445,6 +445,31 @@ struct BinderDomain {
             t->cv.notify_all();
         }
 
+        // Also wake any thread in any other process still awaiting a reply from this dead proc
+        for (auto &pkv : procs) {
+            if (pkv.second == proc || pkv.second->dead) continue;
+            for (auto &tkv : pkv.second->threads) {
+                auto &ot = tkv.second;
+                if (!ot || ot->dead || ot->awaiting_reply_from.empty()) continue;
+                auto aw = ot->awaiting_reply_from.back().lock();
+                if (aw == proc) {
+                    bool already_has_dead = false;
+                    for (auto &pw : ot->todo) {
+                        if (pw && (pw->br_cmd == BR_DEAD_REPLY || pw->br_cmd == BR_FAILED_REPLY || pw->br_cmd == BR_REPLY)) {
+                            already_has_dead = true;
+                            break;
+                        }
+                    }
+                    if (!already_has_dead) {
+                        auto dr = std::make_shared<PendingWork>();
+                        dr->br_cmd = BR_DEAD_REPLY;
+                        ot->todo.push_back(dr);
+                        ot->cv.notify_one();
+                    }
+                }
+            }
+        }
+
         proc->handles.clear();
         proc->node_id_to_handle.clear();
         proc->nodes_by_ptr.clear();
@@ -972,6 +997,27 @@ static void handle_write_read(
         if (thr->awaiting_reply_from.empty() && !proc->todo.empty()) return true;
         return false;
     };
+
+    // If this looper thread is about to block awaiting an outgoing reply while proc->todo has pending work
+    // and no idle looper exists, hand it BR_SPAWN_LOOPER immediately so it spawns a new thread to drain proc->todo!
+    if (!has_work() && !proc->todo.empty() && thr->is_looper &&
+        proc->max_threads > 0 && proc->started_threads + proc->requested_threads < proc->max_threads &&
+        proc->requested_threads == 0) {
+        bool any_idle = false;
+        for (auto &tkv : proc->threads) {
+            if (tkv.second.get() != thr.get() && tkv.second->waiting &&
+                tkv.second->is_looper && tkv.second->awaiting_reply_from.empty()) {
+                any_idle = true;
+                break;
+            }
+        }
+        if (!any_idle) {
+            auto sw = std::make_shared<PendingWork>();
+            sw->br_cmd = BR_SPAWN_LOOPER;
+            thr->todo.push_back(sw);
+            proc->requested_threads++;
+        }
+    }
 
     if (!has_work()) {
         if (nonblock) {
