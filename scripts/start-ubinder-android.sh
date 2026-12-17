@@ -133,10 +133,10 @@ if [ "$BOOTED" != "1" ]; then
   tail -n 25 /dev/shm/ubinder/binderd.log 2>/dev/null >&2 || true
   echo "=== Exit zygote / Watchdog / Fatal signal / system_server crashes ===" >&2
   /system/bin/logcat -d 2>/dev/null | grep -E "Exit zygote|Watchdog|FATAL EXCEPTION IN SYSTEM PROCESS|Fatal signal.*system_server|JNI FatalError|Abort message" | head -n 30 >&2 || true
-  echo "=== First FATAL EXCEPTION stack ===" >&2
-  /system/bin/logcat -d 2>/dev/null | grep -A 22 "FATAL EXCEPTION" | head -n 30 >&2 || true
-  echo "=== Context around first Exit zygote ===" >&2
-  /system/bin/logcat -d 2>/dev/null | grep -B 12 -A 3 "Exit zygote" | head -n 25 >&2 || true
+  echo "=== Context BEFORE Fatal signal 6 (SIGABRT) in system_server ===" >&2
+  /system/bin/logcat -d 2>/dev/null | grep -B 20 -A 2 "Fatal signal 6 (SIGABRT).*system_server" | head -n 30 >&2 || true
+  echo "=== Any F (Fatal) lines in logcat ===" >&2
+  /system/bin/logcat -d 2>/dev/null | grep " F " | head -n 25 >&2 || true
   echo "=== dumpsys window / user ===" >&2
   LD_PRELOAD=libubinder.so /system/bin/dumpsys window 2>/dev/null | grep -iE "mSystemReady|mSystemBooted|mDisplayEnabled|mCurrentFocus" | head -n 8 >&2 || true
   LD_PRELOAD=libubinder.so /system/bin/dumpsys user 2>/dev/null | grep -E "State:|Unlock time:" | head -n 4 >&2 || true
