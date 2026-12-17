@@ -129,10 +129,18 @@ END_TS=$(date +%s)
 
 if [ "$BOOTED" != "1" ]; then
   echo "ERROR: ubinder-android did not reach sys.boot_completed=1 within ${BOOT_TIMEOUT_SECONDS}s" >&2
-  /system/bin/ps -ef 2>/dev/null | head -n 40 >&2 || true
+  echo "=== binderd.log ===" >&2
+  tail -n 25 /dev/shm/ubinder/binderd.log 2>/dev/null >&2 || true
+  echo "=== Exit zygote / Watchdog / Fatal signal / system_server crashes ===" >&2
+  /system/bin/logcat -d 2>/dev/null | grep -E "Exit zygote|Watchdog|FATAL EXCEPTION IN SYSTEM PROCESS|Fatal signal.*system_server|JNI FatalError|Abort message" | head -n 30 >&2 || true
+  echo "=== First FATAL EXCEPTION stack ===" >&2
+  /system/bin/logcat -d 2>/dev/null | grep -A 22 "FATAL EXCEPTION" | head -n 30 >&2 || true
+  echo "=== Context around first Exit zygote ===" >&2
+  /system/bin/logcat -d 2>/dev/null | grep -B 12 -A 3 "Exit zygote" | head -n 25 >&2 || true
+  echo "=== dumpsys window / user ===" >&2
+  LD_PRELOAD=libubinder.so /system/bin/dumpsys window 2>/dev/null | grep -iE "mSystemReady|mSystemBooted|mDisplayEnabled|mCurrentFocus" | head -n 8 >&2 || true
+  LD_PRELOAD=libubinder.so /system/bin/dumpsys user 2>/dev/null | grep -E "State:|Unlock time:" | head -n 4 >&2 || true
   echo "=== service count: $(LD_PRELOAD=libubinder.so /system/bin/service list 2>/dev/null | wc -l) ===" >&2
-  /system/bin/logcat -d 2>/dev/null | grep -E "OnBootPhase_|FATAL EXCEPTION|JNI FatalError|F DEBUG|finishBooting" | tail -n 45 >&2 || true
-  tail -n 25 /dev/shm/ubinder/kmsg.log 2>/dev/null >&2 || true
   exit 1
 fi
 
