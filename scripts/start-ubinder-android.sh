@@ -10,6 +10,7 @@ UBINDER_VERSION="${UBINDER_VERSION:-v0.1.0}"
 UBINDER_RELEASE_URL="${UBINDER_RELEASE_URL:-https://github.com/tian000/ubinder-android/releases/download/${UBINDER_VERSION}/ubinder-android-arm64.tar.gz}"
 REDROID_REPO="${REDROID_REPO:-redroid/redroid}"
 REDROID_TAG="${REDROID_TAG:-14.0.0_64only-latest}"
+REDROID_LAYER_SHA256="${REDROID_LAYER_SHA256:-bbb77fa6888e49ec242c8d72b9d017fdd9a365f5f59bc1589b999a48e9d8abe0}"
 BOOT_TIMEOUT_SECONDS="${BOOT_TIMEOUT_SECONDS:-120}"
 WORK_DIR="${UBINDER_WORK_DIR:-/tmp/ubinder-setup}"
 
@@ -37,6 +38,7 @@ curl -fsSL --retry 3 --retry-delay 2 \
   -H "Authorization: Bearer ${TOKEN}" \
   "https://registry-1.docker.io/v2/${REDROID_REPO}/blobs/${LAYER_DIGEST}" \
   -o "$WORK_DIR/redroid-arm64.tar.gz"
+if [ -n "$REDROID_LAYER_SHA256" ]; then echo "$REDROID_LAYER_SHA256  $WORK_DIR/redroid-arm64.tar.gz" | sha256sum -c -; fi
 
 echo "--- :wrench: Overlaying Android 14 rootfs onto / (preserving host /usr, /bin, /lib, /etc, /dev, /proc, /sys)"
 # Extract only Android-specific top-level directories/files that do not collide with Ubuntu/Debian
@@ -62,6 +64,7 @@ rm -f "$WORK_DIR/redroid-arm64.tar.gz"
 # Install ubinder binaries + rc overlay
 install -m 0755 "$WORK_DIR/ubinder/ubinderd" /system/bin/ubinderd
 install -m 0755 "$WORK_DIR/ubinder/ubinder-netd" /system/bin/ubinder-netd
+[ -f "$WORK_DIR/ubinder/ubinder-lmkd" ] && install -m 0755 "$WORK_DIR/ubinder/ubinder-lmkd" /system/bin/ubinder-lmkd || true
 install -m 0755 "$WORK_DIR/ubinder/ubinder-entrypoint" /system/bin/ubinder-entrypoint
 install -m 0644 "$WORK_DIR/ubinder/libubinder.so" /system/lib64/libubinder.so
 install -m 0644 "$WORK_DIR/ubinder/libubinder.so" /vendor/lib64/libubinder.so
