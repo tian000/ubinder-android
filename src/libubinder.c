@@ -665,6 +665,7 @@ static int do_write_read(struct BinderFdState *st, struct binder_write_read *bwr
             const binder_size_t *offs = (const binder_size_t *)(uintptr_t)tr.data.ptr.offsets;
             size_t noffs = (size_t)tr.offsets_size / sizeof(binder_size_t);
             const uint8_t *sg_ptrs[64];
+            my_memset(sg_ptrs, 0, sizeof(sg_ptrs));
 
             for (size_t i = 0; i < noffs; i++) {
                 size_t o = (size_t)offs[i];

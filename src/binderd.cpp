@@ -495,7 +495,7 @@ static bool build_transaction_work(
     size_t total = data_aligned + off_aligned + extra_aligned + secctx_sz;
     size_t mem_off = 0;
     if (!target->memfd.alloc(total, mem_off)) {
-        DLOG("[%s] target pid=%d memfd OOM (need=%zu)", dom.name.c_str(), target->pid, total);
+        fprintf(stderr, "[binderd] [%s] target pid=%d memfd OOM (need=%zu used=%zu)\n", dom.name.c_str(), target->pid, total, target->memfd.used_blocks.size());
         return false;
     }
 
