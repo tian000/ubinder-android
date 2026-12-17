@@ -1102,6 +1102,7 @@ static void infer_bpf_sizes(const char *path, uint32_t *ks, uint32_t *vs) {
     else if (my_contains(path, "blocked_ports_map")) { *ks = 4; *vs = 8; }
     else if (my_contains(path, "clat_ingress6_map")) { *ks = 24; *vs = 20; }
     else if (my_contains(path, "clat_egress4_map")) { *ks = 12; *vs = 24; }
+    else if (my_contains(path, "gpu_mem")) { *ks = 8; *vs = 8; }
 }
 
 static long handle_bpf_syscall(int cmd, struct ub_bpf_attr_min *attr) {
@@ -1207,4 +1208,86 @@ int timerfd_create(int clockid, int flags) {
     else if (clockid == 9) clockid = 7;
     int (*real_fn)(int, int) = dlsym(RTLD_NEXT, "timerfd_create");
     return real_fn ? real_fn(clockid, flags) : -1;
+}
+
+// ---- Abort diagnostics (works even without CAP_SYS_PTRACE / crash_dump64) ----
+static void ubinder_log_abort_line(const char *prefix, const char *msg) {
+    int fd = (int)sys4(__NR_openat, AT_FDCWD, (long)"/dev/shm/ubinder/abort.log", O_WRONLY | O_CREAT | O_APPEND, 0666);
+    if (fd < 0) return;
+    if (prefix) sys3(__NR_write, fd, (long)prefix, my_strlen(prefix));
+    if (msg) sys3(__NR_write, fd, (long)msg, my_strlen(msg));
+    char nl = 10; sys3(__NR_write, fd, (long)&nl, 1);
+    raw_close(fd);
+}
+
+void android_set_abort_message(const char *msg) {
+    ubinder_log_abort_line("[abort_msg] ", msg ? msg : "(null)");
+    void (*real_fn)(const char *) = dlsym(RTLD_NEXT, "android_set_abort_message");
+    if (real_fn) real_fn(msg);
+}
+
+static void ubinder_write_hex(int fd, uint64_t v) {
+    char buf[18];
+    buf[0] = 48; buf[1] = 120;
+    for (int i = 0; i < 16; i++) {
+        int nib = (int)((v >> ((15 - i) * 4)) & 0xf);
+        buf[2 + i] = (char)(nib < 10 ? (48 + nib) : (87 + nib));
+    }
+    sys3(__NR_write, fd, (long)buf, 18);
+}
+
+static void ubinder_dump_caller_map(int fd, uint64_t pc) {
+    int mfd = (int)sys4(__NR_openat, AT_FDCWD, (long)"/proc/self/maps", O_RDONLY, 0);
+    if (mfd < 0) return;
+    char buf[4096];
+    char line[512];
+    int lpos = 0;
+    long n;
+    while ((n = sys3(__NR_read, mfd, (long)buf, sizeof(buf))) > 0) {
+        for (long i = 0; i < n; i++) {
+            char c = buf[i];
+            if (c == 10 || lpos >= 510) {
+                line[lpos] = 0;
+                uint64_t lo = 0, hi = 0;
+                int j = 0;
+                while (line[j] && line[j] != 45) {
+                    char ch = line[j++];
+                    lo = (lo << 4) | (uint64_t)(ch <= 57 ? ch - 48 : (ch <= 70 ? ch - 55 : ch - 87));
+                }
+                if (line[j] == 45) j++;
+                while (line[j] && line[j] != 32) {
+                    char ch = line[j++];
+                    hi = (hi << 4) | (uint64_t)(ch <= 57 ? ch - 48 : (ch <= 70 ? ch - 55 : ch - 87));
+                }
+                if (pc >= lo && pc < hi) {
+                    sys3(__NR_write, fd, (long)" map=", 5);
+                    sys3(__NR_write, fd, (long)line, lpos);
+                    sys3(__NR_write, fd, (long)" off=", 5);
+                    ubinder_write_hex(fd, pc - lo);
+                    raw_close(mfd);
+                    return;
+                }
+                lpos = 0;
+            } else {
+                line[lpos++] = c;
+            }
+        }
+    }
+    raw_close(mfd);
+}
+
+void abort(void) {
+    uint64_t pc = (uint64_t)(uintptr_t)__builtin_return_address(0);
+    int fd = (int)sys4(__NR_openat, AT_FDCWD, (long)"/dev/shm/ubinder/abort.log", O_WRONLY | O_CREAT | O_APPEND, 0666);
+    if (fd >= 0) {
+        sys3(__NR_write, fd, (long)"[abort] pc=", 11);
+        ubinder_write_hex(fd, pc);
+        ubinder_dump_caller_map(fd, pc);
+        char nl = 10;
+        sys3(__NR_write, fd, (long)&nl, 1);
+        raw_close(fd);
+    }
+    void (*real_fn)(void) = dlsym(RTLD_NEXT, "abort");
+    if (real_fn) real_fn();
+    for (;;) sys1(__NR_exit_group, 134);
 }
