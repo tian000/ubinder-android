@@ -262,31 +262,15 @@ static const char *binder_sock_for_path(const char *path) {
     return NULL;
 }
 
-static void check_fork_locked(void) {
-    long pid = sys0(__NR_getpid);
-    if (g_owner_pid != 0 && g_owner_pid != pid) {
-        my_memset(g_fds, 0, sizeof(g_fds));
-        my_memset(g_tsocks, 0, sizeof(g_tsocks));
-    }
+static void reset_for_forked_child(long pid) {
+    g_lock = 0;
+    my_memset(g_fds, 0, sizeof(g_fds));
+    my_memset(g_tsocks, 0, sizeof(g_tsocks));
     g_owner_pid = pid;
 }
 
 static inline void lock_acquire(void) {
-    long pid = sys0(__NR_getpid);
-    if (g_owner_pid != 0 && g_owner_pid != pid) {
-        g_lock = 0;
-        my_memset(g_fds, 0, sizeof(g_fds));
-        my_memset(g_tsocks, 0, sizeof(g_tsocks));
-        g_owner_pid = pid;
-    }
     while (__sync_lock_test_and_set(&g_lock, 1)) {
-        long cur_pid = sys0(__NR_getpid);
-        if (g_owner_pid != 0 && g_owner_pid != cur_pid) {
-            g_lock = 0;
-            my_memset(g_fds, 0, sizeof(g_fds));
-            my_memset(g_tsocks, 0, sizeof(g_tsocks));
-            g_owner_pid = cur_pid;
-        }
         __asm__ volatile("yield" ::: "memory");
     }
 }
@@ -294,8 +278,9 @@ static inline void lock_release(void) {
     __sync_lock_release(&g_lock);
 }
 static struct BinderFdState *find_binder_fd_locked(int fd) {
-    check_fork_locked();
     if (fd < 0) return NULL;
+    long pid = sys0(__NR_getpid);
+    if (g_owner_pid != 0 && g_owner_pid != pid) return NULL;
     for (int i = 0; i < MAX_BINDER_FDS; i++) {
         if (g_fds[i].in_use && g_fds[i].fd == fd) return &g_fds[i];
     }
@@ -363,6 +348,12 @@ static void dbg_hex(const char *p, uint64_t v) {
 }
 
 static int ubinder_open_domain(const char *sock_path, int flags) {
+    long cur_pid = sys0(__NR_getpid);
+    if (g_owner_pid != 0 && g_owner_pid != cur_pid) {
+        reset_for_forked_child(cur_pid);
+    } else if (g_owner_pid == 0) {
+        g_owner_pid = cur_pid;
+    }
     int psock = raw_connect_unix(sock_path);
     if (psock < 0) {
         set_errno(ENOENT);
@@ -388,7 +379,6 @@ static int ubinder_open_domain(const char *sock_path, int flags) {
     }
 
     lock_acquire();
-    check_fork_locked();
     int slot = -1;
     for (int i = 0; i < MAX_BINDER_FDS; i++) {
         if (!g_fds[i].in_use) { slot = i; break; }
@@ -619,6 +609,11 @@ int munmap(void *addr, size_t length) {
 }
 
 int close(int fd) {
+    long cur_pid = sys0(__NR_getpid);
+    if (g_owner_pid != 0 && g_owner_pid != cur_pid) {
+        if (!real_close_fn) real_close_fn = dlsym(RTLD_NEXT, "close");
+        return real_close_fn(fd);
+    }
     lock_acquire();
     struct BinderFdState *st = find_binder_fd_locked(fd);
     if (st) {
