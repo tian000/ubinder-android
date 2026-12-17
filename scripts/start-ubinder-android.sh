@@ -10,7 +10,7 @@ UBINDER_VERSION="${UBINDER_VERSION:-v0.1.0}"
 UBINDER_RELEASE_URL="${UBINDER_RELEASE_URL:-https://github.com/tian000/ubinder-android/releases/download/${UBINDER_VERSION}/ubinder-android-arm64.tar.gz}"
 REDROID_REPO="${REDROID_REPO:-redroid/redroid}"
 REDROID_TAG="${REDROID_TAG:-14.0.0_64only-latest}"
-BOOT_TIMEOUT_SECONDS="${BOOT_TIMEOUT_SECONDS:-90}"
+BOOT_TIMEOUT_SECONDS="${BOOT_TIMEOUT_SECONDS:-120}"
 WORK_DIR="${UBINDER_WORK_DIR:-/tmp/ubinder-setup}"
 
 mkdir -p "$WORK_DIR"
@@ -74,6 +74,14 @@ for item in /system/etc/*; do
   name="$(basename "$item")"
   if [ ! -e "/etc/$name" ] && [ ! -L "/etc/$name" ]; then
     ln -s "$item" "/etc/$name"
+  elif [ -d "$item" ] && [ -d "/etc/$name" ]; then
+    for sub in "$item"/*; do
+      [ -e "$sub" ] || continue
+      sname="$(basename "$sub")"
+      if [ ! -e "/etc/$name/$sname" ] && [ ! -L "/etc/$name/$sname" ]; then
+        ln -s "$sub" "/etc/$name/$sname"
+      fi
+    done
   fi
 done
 
@@ -122,7 +130,9 @@ END_TS=$(date +%s)
 if [ "$BOOTED" != "1" ]; then
   echo "ERROR: ubinder-android did not reach sys.boot_completed=1 within ${BOOT_TIMEOUT_SECONDS}s" >&2
   /system/bin/ps -ef 2>/dev/null | head -n 40 >&2 || true
-  tail -n 40 /dev/shm/ubinder/kmsg.log 2>/dev/null >&2 || true
+  echo "=== service count: $(LD_PRELOAD=libubinder.so /system/bin/service list 2>/dev/null | wc -l) ===" >&2
+  /system/bin/logcat -d 2>/dev/null | grep -E "OnBootPhase_|FATAL EXCEPTION|JNI FatalError|F DEBUG|finishBooting" | tail -n 45 >&2 || true
+  tail -n 25 /dev/shm/ubinder/kmsg.log 2>/dev/null >&2 || true
   exit 1
 fi
 
