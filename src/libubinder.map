@@ -13,6 +13,8 @@ LIBC {
     android_set_abort_message;
     abort;
     stat;
+    lstat;
+    fstatat;
     fstat;
     access;
     fsetxattr;

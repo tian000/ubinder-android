@@ -486,6 +486,22 @@ int access(const char *pathname, int mode) {
     return real_access_fn(pathname, mode);
 }
 
+
+int lstat(const char *pathname, struct stat *sb) {
+    int flags = AT_SYMLINK_NOFOLLOW;
+    if (pathname && my_strcmp(pathname, "/data/user/0") == 0) flags = 0;
+    long r = sys4(__NR_newfstatat, AT_FDCWD, (long)pathname, (long)sb, flags);
+    if (r < 0) { *__errno() = (int)(-r); return -1; }
+    return 0;
+}
+
+int fstatat(int dirfd, const char *pathname, struct stat *sb, int flags) {
+    if (pathname && my_strcmp(pathname, "/data/user/0") == 0) flags &= ~AT_SYMLINK_NOFOLLOW;
+    long r = sys4(__NR_newfstatat, (long)dirfd, (long)pathname, (long)sb, (long)flags);
+    if (r < 0) { *__errno() = (int)(-r); return -1; }
+    return 0;
+}
+
 int stat(const char *pathname, struct stat *sb) {
     if (binder_sock_for_path(pathname)) {
         if (sb) {
@@ -1002,6 +1018,11 @@ int setxattr(const char *path, const char *name, const void *value, size_t size,
 }
 
 int mount(const char *source, const char *target, const char *filesystemtype, unsigned long mountflags, const void *data) {
+    if (source && target && my_strcmp(source, "/data/data") == 0 && my_strcmp(target, "/data/user/0") == 0) {
+        sys3(__NR_unlinkat, AT_FDCWD, (long)target, AT_REMOVEDIR);
+        sys3(__NR_symlinkat, (long)source, AT_FDCWD, (long)target);
+        return 0;
+    }
     int (*real_fn)(const char *, const char *, const char *, unsigned long, const void *) = dlsym(RTLD_NEXT, "mount");
     if (real_fn) {
         int r = real_fn(source, target, filesystemtype, mountflags, data);
