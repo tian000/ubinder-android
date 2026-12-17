@@ -1333,6 +1333,44 @@ void abort(void) {
 }
 
 // SELinux is disabled in unprivileged containers; stub restorecon to avoid vold multi-threaded restorecon hangs
+
+static void ubinder_log_eacces(const char *op, const char *path) {
+    long fd = sys4(__NR_openat, AT_FDCWD, (long)(UBINDER_SOCK_DIR "/abort.log"), O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0666);
+    if (fd < 0) return;
+    char buf[512];
+    size_t pos = 0;
+    const char *p1 = "[ubinder] ";
+    while (*p1 && pos < sizeof(buf) - 1) buf[pos++] = *p1++;
+    while (*op && pos < sizeof(buf) - 1) buf[pos++] = *op++;
+    const char *p2 = " EACCES path=";
+    while (*p2 && pos < sizeof(buf) - 1) buf[pos++] = *p2++;
+    const char *pa = path ? path : "(null)";
+    while (*pa && pos < sizeof(buf) - 1) buf[pos++] = *pa++;
+    buf[pos++] = '\n';
+    sys3(__NR_write, fd, (long)buf, (long)pos);
+    raw_close((int)fd);
+}
+
+int mkdir(const char *pathname, mode_t mode) {
+    long r = sys3(__NR_mkdirat, AT_FDCWD, (long)pathname, (long)mode);
+    if (r < 0) {
+        if (-r == EACCES) ubinder_log_eacces("mkdir", pathname);
+        *__errno() = (int)(-r);
+        return -1;
+    }
+    return 0;
+}
+
+int mkdirat(int dirfd, const char *pathname, mode_t mode) {
+    long r = sys3(__NR_mkdirat, (long)dirfd, (long)pathname, (long)mode);
+    if (r < 0) {
+        if (-r == EACCES) ubinder_log_eacces("mkdirat", pathname);
+        *__errno() = (int)(-r);
+        return -1;
+    }
+    return 0;
+}
+
 int selinux_android_restorecon(const char *file, unsigned int flags) {
     (void)file; (void)flags;
     return 0;
