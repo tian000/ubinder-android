@@ -1337,6 +1337,7 @@ void abort(void) {
 static void ubinder_log_eacces(const char *op, const char *path) {
     long fd = sys4(__NR_openat, AT_FDCWD, (long)(UBINDER_SOCK_DIR "/abort.log"), O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0666);
     if (fd < 0) return;
+    sys2(__NR_fchmod, fd, 0666);
     char buf[512];
     size_t pos = 0;
     const char *p1 = "[ubinder] ";
