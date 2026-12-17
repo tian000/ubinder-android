@@ -906,10 +906,16 @@ static void handle_write_read(
                     thr->awaiting_reply_from.push_back(target_proc);
 
                     std::shared_ptr<BinderThread> reentrant_thr;
-                    if (!thr->reply_stack.empty()) {
-                        auto cand = thr->reply_stack.back();
-                        if (cand && !cand->dead && cand->proc.lock() == target_proc) {
-                            reentrant_thr = cand;
+                    {
+                        auto cur = thr;
+                        for (int depth = 0; depth < 32 && cur && !cur->reply_stack.empty(); depth++) {
+                            auto cand = cur->reply_stack.back();
+                            if (!cand || cand->dead) break;
+                            if (cand->proc.lock() == target_proc) {
+                                reentrant_thr = cand;
+                                break;
+                            }
+                            cur = cand;
                         }
                     }
                     if (reentrant_thr) {
