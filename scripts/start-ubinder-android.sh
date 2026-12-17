@@ -129,6 +129,8 @@ END_TS=$(date +%s)
 
 if [ "$BOOTED" != "1" ]; then
   echo "ERROR: ubinder-android did not reach sys.boot_completed=1 within ${BOOT_TIMEOUT_SECONDS}s" >&2
+  echo "=== abort.log ===" >&2
+  cat /dev/shm/ubinder/abort.log 2>/dev/null | head -n 30 >&2 || true
   echo "=== binderd.log ===" >&2
   tail -n 25 /dev/shm/ubinder/binderd.log 2>/dev/null >&2 || true
   echo "=== Exit zygote / Watchdog / Fatal signal / system_server crashes ===" >&2
