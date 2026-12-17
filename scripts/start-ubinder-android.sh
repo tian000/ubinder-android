@@ -65,6 +65,7 @@ rm -f "$WORK_DIR/redroid-arm64.tar.gz"
 install -m 0755 "$WORK_DIR/ubinder/ubinderd" /system/bin/ubinderd
 install -m 0755 "$WORK_DIR/ubinder/ubinder-netd" /system/bin/ubinder-netd
 [ -f "$WORK_DIR/ubinder/ubinder-lmkd" ] && install -m 0755 "$WORK_DIR/ubinder/ubinder-lmkd" /system/bin/ubinder-lmkd || true
+[ -f "$WORK_DIR/ubinder/ubinder-dnsproxyd" ] && install -m 0755 "$WORK_DIR/ubinder/ubinder-dnsproxyd" /usr/local/bin/ubinder-dnsproxyd || true
 install -m 0755 "$WORK_DIR/ubinder/ubinder-entrypoint" /system/bin/ubinder-entrypoint
 install -m 0644 "$WORK_DIR/ubinder/libubinder.so" /system/lib64/libubinder.so
 install -m 0644 "$WORK_DIR/ubinder/libubinder.so" /vendor/lib64/libubinder.so
@@ -150,6 +151,7 @@ if [ "$BOOTED" != "1" ]; then
 fi
 
 echo "ubinder-android booted to sys.boot_completed=1 in $((END_TS - START_TS))s (init pid=${UBINDER_PID})"
+if [ -x /usr/local/bin/ubinder-dnsproxyd ]; then /usr/local/bin/ubinder-dnsproxyd >/dev/null 2>&1 & fi
 
 # Install adb if not present (Ubuntu/Debian ARM64)
 if ! command -v adb >/dev/null 2>&1; then
