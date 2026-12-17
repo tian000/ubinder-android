@@ -12,6 +12,8 @@ LIBC {
     poll;
     android_set_abort_message;
     abort;
+    selinux_android_restorecon;
+    selinux_android_restorecon_pkgdir;
     stat;
     fstat;
     access;

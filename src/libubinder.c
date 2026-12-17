@@ -1307,3 +1307,13 @@ void abort(void) {
     if (real_fn) real_fn();
     for (;;) sys1(__NR_exit_group, 134);
 }
+
+// SELinux is disabled in unprivileged containers; stub restorecon to avoid vold multi-threaded restorecon hangs
+int selinux_android_restorecon(const char *file, unsigned int flags) {
+    (void)file; (void)flags;
+    return 0;
+}
+int selinux_android_restorecon_pkgdir(const char *pkgdir, const char *seinfo, uid_t uid, unsigned int flags) {
+    (void)pkgdir; (void)seinfo; (void)uid; (void)flags;
+    return 0;
+}
