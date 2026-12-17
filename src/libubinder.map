@@ -1,0 +1,42 @@
+LIBC {
+  global:
+    open;
+    __open_2;
+    openat;
+    __openat_2;
+    ioctl;
+    mmap;
+    munmap;
+    close;
+    fcntl;
+    poll;
+    stat;
+    fstat;
+    access;
+    fsetxattr;
+    mount;
+    umount;
+    umount2;
+    unshare;
+    setns;
+    capset;
+    capget;
+    syscall;
+    symlink;
+    timerfd_create;
+    setpriority;
+    sched_setscheduler;
+    setrlimit;
+    lsetxattr;
+    setxattr;
+    __system_property_find;
+    __system_property_get;
+  local:
+    *;
+};
+
+LIBC_O {
+  global:
+    __system_property_read_callback;
+    __system_property_wait;
+};
