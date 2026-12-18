@@ -52,7 +52,7 @@ static void *handle_client(void *arg) {
         struct addrinfo hints;
         memset(&hints, 0, sizeof(hints));
         hints.ai_flags = ai_flags & ~(AI_ADDRCONFIG | AI_V4MAPPED | AI_ALL);
-        hints.ai_family = (ai_family == AF_INET || ai_family == AF_INET6) ? ai_family : AF_UNSPEC;
+        hints.ai_family = (ai_family == AF_INET6) ? AF_INET6 : AF_INET;
         hints.ai_socktype = ai_socktype;
         hints.ai_protocol = ai_protocol;
 
