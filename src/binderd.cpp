@@ -1123,7 +1123,7 @@ static void handle_write_read(
         }
 
         if (w->br_cmd == BR_TRANSACTION || w->br_cmd == BR_TRANSACTION_SEC_CTX ||
-            w->br_cmd == BR_TRANSACTION_COMPLETE ||
+            w->br_cmd == BR_TRANSACTION_COMPLETE || w->br_cmd == BR_DEAD_BINDER ||
             w->br_cmd == BR_REPLY || w->br_cmd == BR_DEAD_REPLY || w->br_cmd == BR_FAILED_REPLY) {
             break;
         }
