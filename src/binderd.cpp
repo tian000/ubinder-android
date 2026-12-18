@@ -1256,6 +1256,17 @@ static void client_connection_loop(BinderDomain *dom, int sock) {
                 }
                 break;
             }
+            case UBINDER_OP_KILL: {
+                pid_t target_pid = (pid_t)req.arg0;
+                int sig = (int)req.arg1;
+                if ((cred.uid == 0 || cred.uid == 1000) && target_pid > 1) {
+                    if (kill(target_pid, sig) < 0) resp.status = -errno;
+                    else resp.status = 0;
+                } else {
+                    resp.status = -EPERM;
+                }
+                break;
+            }
             case UBINDER_OP_THREAD_EXIT: {
                 std::lock_guard<std::mutex> lk(dom->mu);
                 if (thr_proc && thr_obj) {

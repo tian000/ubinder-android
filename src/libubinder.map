@@ -27,6 +27,7 @@ LIBC {
     capget;
     syscall;
     symlink;
+    kill;
     timerfd_create;
     setpriority;
     sched_setscheduler;

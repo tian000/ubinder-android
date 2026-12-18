@@ -1352,6 +1352,34 @@ void abort(void) {
 
 // SELinux is disabled in unprivileged containers; stub restorecon to avoid vold multi-threaded restorecon hangs
 
+
+int kill(pid_t pid, int sig) {
+    long r = sys2(__NR_kill, (long)pid, (long)sig);
+    if (r == 0) return 0;
+    if (-r == EPERM && pid > 1) {
+        int s = raw_connect_unix(UBINDER_SOCK_DIR "/binder.sock");
+        if (s >= 0) {
+            struct ubinder_req_hdr req;
+            my_memset(&req, 0, sizeof(req));
+            req.op = UBINDER_OP_KILL;
+            req.arg0 = (uint64_t)(int64_t)pid;
+            req.arg1 = (uint64_t)(int64_t)sig;
+            struct ubinder_resp_hdr resp;
+            my_memset(&resp, 0, sizeof(resp));
+            if (send_all_fds(s, &req, sizeof(req), NULL, 0) == 0 &&
+                recv_exact_fds(s, &resp, sizeof(resp), NULL, NULL, 0) == 0) {
+                raw_close(s);
+                if (resp.status == 0) return 0;
+                *__errno() = (int)(-resp.status);
+                return -1;
+            }
+            raw_close(s);
+        }
+    }
+    *__errno() = (int)(-r);
+    return -1;
+}
+
 int selinux_android_restorecon(const char *file, unsigned int flags) {
     (void)file; (void)flags;
     return 0;

@@ -14,6 +14,7 @@ enum ubinder_op : uint32_t {
     UBINDER_OP_SET_CONTEXT_MGR = 5,
     UBINDER_OP_THREAD_EXIT     = 6,
     UBINDER_OP_WRITE_READ      = 7,
+    UBINDER_OP_KILL            = 8,
 };
 
 struct ubinder_req_hdr {
