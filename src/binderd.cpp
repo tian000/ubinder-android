@@ -452,7 +452,7 @@ struct BinderDomain {
                 auto &ot = tkv.second;
                 if (!ot || ot->dead || ot->awaiting_reply_from.empty()) continue;
                 auto aw = ot->awaiting_reply_from.back().lock();
-                if (aw == proc) {
+                if (!aw || aw == proc || aw->dead) {
                     bool already_has_dead = false;
                     for (auto &pw : ot->todo) {
                         if (pw && (pw->br_cmd == BR_DEAD_REPLY || pw->br_cmd == BR_FAILED_REPLY || pw->br_cmd == BR_REPLY)) {
@@ -1271,6 +1271,17 @@ static void client_connection_loop(BinderDomain *dom, int sock) {
                 std::lock_guard<std::mutex> lk(dom->mu);
                 if (thr_proc && thr_obj) {
                     thr_obj->dead = true;
+                    if (thr_obj->is_looper && thr_proc->started_threads > 0) thr_proc->started_threads--;
+                    for (auto &caller : thr_obj->reply_stack) {
+                        if (caller && !caller->dead) {
+                            auto w = std::make_shared<PendingWork>();
+                            w->br_cmd = BR_DEAD_REPLY;
+                            caller->todo.push_back(w);
+                            caller->cv.notify_one();
+                        }
+                    }
+                    thr_obj->reply_stack.clear();
+                    thr_obj->cv.notify_all();
                     thr_proc->threads.erase(thr_obj->tid);
                 }
                 resp.status = 0;
@@ -1315,8 +1326,29 @@ static void client_connection_loop(BinderDomain *dom, int sock) {
         if (!ok) break;
     }
 
-    if (is_proc_conn) dom->on_process_dead(owned_proc_id);
-    else close(sock);
+    if (is_proc_conn) {
+        dom->on_process_dead(owned_proc_id);
+    } else {
+        if (thr_proc && thr_obj) {
+            std::lock_guard<std::mutex> lk(dom->mu);
+            if (!thr_obj->dead) {
+                thr_obj->dead = true;
+                if (thr_obj->is_looper && thr_proc->started_threads > 0) thr_proc->started_threads--;
+                for (auto &caller : thr_obj->reply_stack) {
+                    if (caller && !caller->dead) {
+                        auto w = std::make_shared<PendingWork>();
+                        w->br_cmd = BR_DEAD_REPLY;
+                        caller->todo.push_back(w);
+                        caller->cv.notify_one();
+                    }
+                }
+                thr_obj->reply_stack.clear();
+                thr_obj->cv.notify_all();
+                thr_proc->threads.erase(thr_obj->tid);
+            }
+        }
+        close(sock);
+    }
 }
 
 static void domain_accept_loop(BinderDomain *dom, std::string sock_path) {
